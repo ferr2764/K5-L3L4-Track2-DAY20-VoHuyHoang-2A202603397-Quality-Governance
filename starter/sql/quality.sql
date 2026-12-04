@@ -8,12 +8,12 @@ LEFT JOIN status_snapshot s USING (order_id, cutoff_utc)
 WHERE s.order_id IS NULL OR e.status IS DISTINCT FROM s.status
 -- Q03
 SELECT unit_id FROM scope
-WHERE customer_id IS NULL OR TRIM(customer_id) = ''
+WHERE customer_id IS NULL OR regexp_full_match(customer_id, '\s*')
 -- Q04
 SELECT unit_id FROM scope
 WHERE NOT COALESCE(amount_is_integer, FALSE)
    OR amount_vnd IS NULL
-   OR amount_vnd <= 0
+   OR amount_vnd < 0
    OR status IS NULL
    OR status NOT IN ('pending', 'paid', 'cancelled', 'refunded')
 -- Q05
@@ -26,3 +26,4 @@ WHERE (order_id, source_seq) IN (
 -- Q06
 SELECT unit_id FROM scope
 WHERE EPOCH(ingest_ts) - EPOCH(event_at) > 300
+   OR EPOCH(ingest_ts) - EPOCH(event_at) < 0

@@ -20,6 +20,9 @@ def summarize_rule(rule: RuleSpec, eligible_count: int, bad_ids: list[str]) -> R
     rule_id = rule.rule_id.strip().upper()
     unique_bad = sorted(set(bad_ids))
 
+    if eligible_count < 0 or len(unique_bad) > eligible_count:
+        raise ValueError("Số đơn vị lỗi phân biệt không được vượt mẫu số không âm")
+
     if eligible_count == 0:
         return RuleResult(
             rule_id=rule_id,
@@ -29,11 +32,6 @@ def summarize_rule(rule: RuleSpec, eligible_count: int, bad_ids: list[str]) -> R
             outcome="NO_DATA",
             severity=rule.severity,
             action="WARN" if rule.severity == "WARN" else "HOLD",
-        )
-
-    if len(unique_bad) > eligible_count:
-        raise ValueError(
-            f"{rule_id}: distinct bad_ids ({len(unique_bad)}) exceeds eligible_count ({eligible_count})"
         )
 
     passed_count = eligible_count - len(unique_bad)

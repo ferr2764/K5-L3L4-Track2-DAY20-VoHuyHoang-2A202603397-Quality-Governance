@@ -32,7 +32,7 @@ def validate_envelope(raw: object) -> str | None:
         return "EMPTY_ORDER_ID"
 
     seq = source.get("source_seq")
-    if isinstance(seq, bool) or not isinstance(seq, int) or seq <= 0:
+    if type(seq) is not int or not 0 <= seq < 2**63:
         return "BAD_SOURCE_SEQ"
 
     for ts in (after.get("event_at"), raw.get("ingest_ts")):
@@ -60,7 +60,7 @@ def deduplicate(events: list[Event]) -> DedupResult:
     replayed_ids: list[str] = []
     quarantined_ids: list[str] = []
 
-    for group in group_by_key(events).values():
+    for _, group in sorted(group_by_key(events).items()):
         ordered = sorted(group, key=lambda e: (e.ingest_ts, e.ingest_id))
         if len({e.payload for e in ordered}) > 1:
             quarantined_ids.extend(e.ingest_id for e in ordered)
@@ -68,7 +68,8 @@ def deduplicate(events: list[Event]) -> DedupResult:
             kept.append(ordered[0])
             replayed_ids.extend(e.ingest_id for e in ordered[1:])
 
-    return DedupResult(kept=kept, replayed_ids=replayed_ids, quarantined_ids=quarantined_ids)
+    return DedupResult(kept=kept, replayed_ids=sorted(replayed_ids),
+                       quarantined_ids=sorted(quarantined_ids))
 
 
 def reconcile(con: DuckDBPyConnection, candidate_id: str, cutoff: datetime) -> GateResult:

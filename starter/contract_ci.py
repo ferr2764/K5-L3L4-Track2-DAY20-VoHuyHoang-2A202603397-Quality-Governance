@@ -28,7 +28,7 @@ def classify_changes(base: Contract, proposed: Contract) -> list[Change]:
         o, n = old[field], new[field]
         if logical_type(o) != logical_type(n):
             ot, nt = logical_type(o), logical_type(n)
-            cls = "COMPATIBLE" if (ot, nt) in {("integer", "bigint"), ("int", "bigint"), ("int", "integer")} else "BREAKING"
+            cls = "COMPATIBLE" if (ot, nt) == ("int", "bigint") else "BREAKING"
             changes.append(Change(field, "TYPE", cls, ot, nt))
 
         o_req, n_req = bool(o.get("required")), bool(n.get("required"))
@@ -38,7 +38,7 @@ def classify_changes(base: Contract, proposed: Contract) -> list[Change]:
 
         o_enum, n_enum = enum(o), enum(n)
         if o_enum != n_enum:
-            if o_enum is not None and n_enum is not None and set(o_enum) <= set(n_enum):
+            if n_enum is None or (o_enum is not None and set(o_enum) <= set(n_enum)):
                 cls = "COMPATIBLE"
             else:
                 cls = "BREAKING"
@@ -51,7 +51,7 @@ def classify_changes(base: Contract, proposed: Contract) -> list[Change]:
 
         if o.get("classification") != n.get("classification"):
             changes.append(
-                Change(field, "CLASSIFICATION", "BREAKING", o.get("classification"), n.get("classification"))
+                Change(field, "CLASSIFICATION", "COMPATIBLE", o.get("classification"), n.get("classification"))
             )
 
     old_pk, new_pk = contract_primary_key(base), contract_primary_key(proposed)
@@ -71,7 +71,7 @@ def required_bump(changes: list[Change]) -> Literal["major", "minor", "patch"]:
     """
     if any(c.classification == "BREAKING" for c in changes):
         return "major"
-    if changes:
+    if any(c.kind != "DESCRIPTION" for c in changes):
         return "minor"
     return "patch"
 
@@ -115,7 +115,7 @@ def contract_gate(base: Contract, proposed: Contract, migration: Migration | Non
         return CiResult("BLOCK", "BREAKING_REQUIRES_MAJOR", "SKIPPED", changes)
 
     if not _version_bump_ok(base_ver, prop_ver, req):
-        return CiResult("BLOCK", "VERSION_NOT_BUMPED", "SKIPPED", changes)
+        return CiResult("BLOCK", "VERSION_BUMP_TOO_SMALL", "SKIPPED", changes)
 
     major_bumped = prop_ver[0] > base_ver[0]
     if major_bumped:
@@ -129,13 +129,13 @@ def contract_gate(base: Contract, proposed: Contract, migration: Migration | Non
             return CiResult("BLOCK", "MISSING_CONSUMER_APPROVAL", "SKIPPED", changes)
 
         if not migration_matches(base, proposed, migration):
-            return CiResult("BLOCK", "MISSING_MIGRATION", "SKIPPED", changes)
+            return CiResult("BLOCK", "MIGRATION_MISMATCH", "SKIPPED", changes)
 
         if not rows or not fixture_valid(proposed, rows, migration):
             return CiResult("BLOCK", "FIXTURE_FAILED", "FAIL", changes)
         return CiResult("PASS", "MIGRATION_VERIFIED", "PASS", changes)
 
-    if rows and not fixture_valid(proposed, rows, None):
+    if not fixture_valid(proposed, rows, None):
         return CiResult("BLOCK", "FIXTURE_FAILED", "FAIL", changes)
 
-    return CiResult("PASS", "COMPATIBLE_CHANGE", "PASS" if rows else "SKIPPED", changes)
+    return CiResult("PASS", "COMPATIBLE_CHANGE", "PASS", changes)
